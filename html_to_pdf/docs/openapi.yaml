@@ -1,0 +1,338 @@
+openapi: 3.1.0
+info:
+  title: B2B HTML to PDF Document Service API
+  description: |
+    Production-grade, highly secure, and rate-limited API to convert HTML strings, standalone HTML files, or ZIP projects (containing static assets) into PDF documents.
+    
+    ### Defense-in-Depth & Layered Protections
+    The API implements strict multi-layered security controls:
+    - **SSRF Interception:** Resolves all hostnames and filters out loopback, private ranges (IPv4 & IPv6 ULA), and cloud metadata endpoints.
+    - **Redirect Limiting:** Maximum redirect chain depth of 5 is enforced.
+    - **Resource Starvation Limits:** Limit of 20 external assets, 10MB max per asset, and 50MB max total download per render job.
+    - **Decompression Guard:** Uploaded ZIP projects are verified using zip decompression validation.
+    - **Hashed API Key Verification:** Keys are verified as SHA-256 hashes.
+    - **Temporary ban:** progressive throttling bans abusive keys.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local development environment
+
+paths:
+  /v1/pdf/html-to-pdf:
+    post:
+      summary: Convert HTML or ZIP project to PDF
+      description: |
+        Generates a PDF from either inline HTML, an uploaded HTML file, or a ZIP archive containing assets.
+        Supports both synchronous execution (default) and asynchronous queueing.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: X-Execution-Mode
+          in: header
+          required: false
+          description: Execution mode. Use 'async' to run via background workers and check status later.
+          schema:
+            type: string
+            enum: [sync, async]
+            default: sync
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePdfRequest'
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Standalone .html file or .zip project file containing static assets.
+                page_size:
+                  type: string
+                  default: A4
+                orientation:
+                  type: string
+                  enum: [portrait, landscape]
+                  default: portrait
+                margin_top:
+                  type: string
+                  description: e.g., 10mm
+                margin_bottom:
+                  type: string
+                margin_left:
+                  type: string
+                margin_right:
+                  type: string
+                print_background:
+                  type: boolean
+                  default: false
+                scale:
+                  type: number
+                  minimum: 0.1
+                  maximum: 2.0
+                  default: 1.0
+                header_template:
+                  type: string
+                  description: HTML template for the PDF header.
+                footer_template:
+                  type: string
+                  description: HTML template for the PDF footer.
+      responses:
+        '201':
+          description: PDF created successfully (Synchronous mode)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncJobResponse'
+        '202':
+          description: PDF rendering queued successfully (Asynchronous mode)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobResponse'
+        '400':
+          description: Bad request (Invalid parameters or ZIP parsing failure)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Unauthorized (Invalid or missing API key)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '413':
+          description: Content too large (HTML or ZIP limit exceeded)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Unprocessable Entity (HTML rendering crash or validation error)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Too Many Requests (Rate limit, concurrency limit, or temporary ban active)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Internal Server Error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /v1/jobs/{job_id}:
+    get:
+      summary: Retrieve asynchronous render job details
+      description: Returns the processing status, errors, or final download URL of an asynchronous PDF rendering job.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatusResponse'
+        '404':
+          description: Job not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /health/live:
+    get:
+      summary: Liveness check
+      description: Confirms that the API service is up and running.
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: UP
+
+  /health/ready:
+    get:
+      summary: Readiness check
+      description: Confirms that database and Redis dependencies are reachable.
+      responses:
+        '200':
+          description: Dependencies are healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: UP
+        '503':
+          description: Database or Redis is unreachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: DOWN
+                  reason:
+                    type: string
+                    example: database unreachable
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    CreatePdfRequest:
+      type: object
+      required:
+        - html
+      properties:
+        html:
+          type: string
+          description: Raw HTML content to render.
+        css:
+          type: string
+          description: Optional raw CSS content to inject into the HTML.
+        page_size:
+          type: string
+          default: A4
+          example: A4
+        orientation:
+          type: string
+          enum: [portrait, landscape]
+          default: portrait
+        margin_top:
+          type: string
+          example: 10mm
+        margin_bottom:
+          type: string
+          example: 10mm
+        margin_left:
+          type: string
+          example: 10mm
+        margin_right:
+          type: string
+          example: 10mm
+        print_background:
+          type: boolean
+          default: false
+        scale:
+          type: number
+          minimum: 0.1
+          maximum: 2.0
+          default: 1.0
+        header_template:
+          type: string
+          description: HTML template for the PDF header.
+        footer_template:
+          type: string
+          description: HTML template for the PDF footer.
+
+    SyncJobResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: completed
+        job_id:
+          type: string
+          format: uuid
+        download_url:
+          type: string
+          format: uri
+          example: http://localhost:8080/storage/pdfs/job-uuid.pdf
+        expires_in:
+          type: integer
+          description: TTL of the pre-signed URL in seconds
+          example: 3600
+
+    AsyncJobResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: pending
+        job_id:
+          type: string
+          format: uuid
+        status_url:
+          type: string
+          format: uri
+          example: http://localhost:8080/v1/jobs/job-uuid
+
+    JobStatusResponse:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+        download_url:
+          type: string
+          format: uri
+          description: Available only if status is 'completed'
+        expires_in:
+          type: integer
+          example: 3600
+        error:
+          type: string
+          description: Available only if status is 'failed'
+
+    ProblemDetails:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+          description: A URI reference that identifies the problem type.
+          example: https://api.domain.com/errors/rate-limit-exceeded
+        title:
+          type: string
+          description: A short, human-readable summary of the problem.
+          example: Rate Limit Exceeded
+        status:
+          type: integer
+          description: The HTTP status code.
+          example: 429
+        detail:
+          type: string
+          description: A human-readable explanation specific to this occurrence of the problem.
+          example: Concurrent job limit exceeded (3/2 active).
+        instance:
+          type: string
+          format: uri
+          description: A URI reference that identifies the specific occurrence of the problem.
+          example: /v1/pdf/html-to-pdf

@@ -1,0 +1,25 @@
+# Private environment variables
+.env
+.env.*
+
+# Compiled binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+main
+api
+
+# Local storage and temporary files
+/storage/
+temp-render-*
+*.log
+
+# IDE files
+.idea/
+.vscode/
+
+# Go tools
+/bin/
+/pkg/
