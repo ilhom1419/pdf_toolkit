@@ -8,8 +8,8 @@
 *.dll
 *.so
 *.dylib
-main
-api
+/main
+/api
 
 # Local storage and temporary files
 /storage/
