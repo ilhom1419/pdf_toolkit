@@ -19,6 +19,7 @@ The application is configured using environment variables defined in the `.env` 
 | `STORAGE_LOCAL_DIR` | `./storage` | No | Target folder path when `STORAGE_TYPE` is set to `local`. |
 | `STORAGE_S3_BUCKET` | `document-pdfs` | No | S3 Bucket name where generated PDFs will be stored. |
 | `STORAGE_S3_ENDPOINT` | `localhost:9000` | No | Endpoint URL of S3 storage (e.g. MinIO path, AWS, R2). |
+| `STORAGE_S3_PUBLIC_ENDPOINT` | None | No | Publicly accessible URL/Endpoint used for rewriting internal S3 presigned URLs. |
 | `STORAGE_S3_ACCESS_KEY` | None | Yes (if S3) | S3 storage Access Key. |
 | `STORAGE_S3_SECRET_KEY` | None | Yes (if S3) | S3 storage Secret Key. |
 | `STORAGE_S3_USE_SSL` | `false` | No | Enable SSL security on connection to S3 endpoint. |

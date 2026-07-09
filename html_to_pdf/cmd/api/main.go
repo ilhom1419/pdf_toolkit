@@ -36,7 +36,7 @@ func main() {
 
 	// 3. Connect to Database (Postgres)
 	ctx := context.Background()
-	
+
 	dbPool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		slog.Error("Failed to connect to database, retrying in 3 seconds...", "error", err)
@@ -87,6 +87,7 @@ func main() {
 			cfg.StorageS3Bucket,
 			"us-east-1", // default region
 			cfg.StorageS3Endpoint,
+			cfg.StorageS3PublicEndpoint,
 			cfg.StorageS3AccessKey,
 			cfg.StorageS3SecretKey,
 			cfg.StorageS3UseSSL,

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -16,9 +18,11 @@ type S3Storage struct {
 	client          *s3.Client
 	presignedClient *s3.PresignClient
 	bucket          string
+	endpoint        string
+	publicEndpoint  string
 }
 
-func NewS3Storage(bucket, region, endpoint, accessKey, secretKey string, useSSL bool) (*S3Storage, error) {
+func NewS3Storage(bucket, region, endpoint, publicEndpoint, accessKey, secretKey string, useSSL bool) (*S3Storage, error) {
 	creds := credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")
 
 	var optFns []func(*config.LoadOptions) error
@@ -52,6 +56,8 @@ func NewS3Storage(bucket, region, endpoint, accessKey, secretKey string, useSSL 
 		client:          s3Client,
 		presignedClient: presignedClient,
 		bucket:          bucket,
+		endpoint:        endpoint,
+		publicEndpoint:  publicEndpoint,
 	}, nil
 }
 
@@ -80,5 +86,30 @@ func (s *S3Storage) GetPresignedURL(ctx context.Context, key string, ttl time.Du
 		return "", fmt.Errorf("failed to generate presigned URL: %w", err)
 	}
 
-	return req.URL, nil
+	urlStr := req.URL
+
+	if s.publicEndpoint != "" {
+		// Try parsing the URLs to replace the scheme and host robustly
+		u, err := url.Parse(urlStr)
+		if err == nil {
+			pubUrl, err := url.Parse(s.publicEndpoint)
+			if err == nil {
+				u.Scheme = pubUrl.Scheme
+				u.Host = pubUrl.Host
+				urlStr = u.String()
+			}
+		}
+
+		// Fallback/extra safety string replacements (e.g. for strings containing 'minio:9000')
+		if strings.Contains(urlStr, "minio:9000") {
+			urlStr = strings.Replace(urlStr, "http://minio:9000", s.publicEndpoint, 1)
+			urlStr = strings.Replace(urlStr, "https://minio:9000", s.publicEndpoint, 1)
+		}
+		if s.endpoint != "" && strings.Contains(urlStr, s.endpoint) {
+			urlStr = strings.Replace(urlStr, s.endpoint, s.publicEndpoint, 1)
+		}
+	}
+
+	return urlStr, nil
 }
+

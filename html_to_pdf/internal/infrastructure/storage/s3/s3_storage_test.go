@@ -23,7 +23,7 @@ func TestS3Storage(t *testing.T) {
 	defer mockServer.Close()
 
 	// Initialize S3Storage pointing to our mock server
-	storage, err := NewS3Storage("test-bucket", "us-east-1", mockServer.URL, "accesskey", "secretkey", false)
+	storage, err := NewS3Storage("test-bucket", "us-east-1", mockServer.URL, "", "accesskey", "secretkey", false)
 	if err != nil {
 		t.Fatalf("Failed to create S3 storage: %v", err)
 	}
